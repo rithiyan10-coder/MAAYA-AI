@@ -10,15 +10,22 @@ import android.speech.tts.TextToSpeech
 import android.graphics.Color
 import android.view.Gravity
 import android.widget.*
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.Executors
 
 class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var speech: TextToSpeech
     private lateinit var chat: TextView
     private lateinit var message: EditText
     private var speechReady = false
+    private val executor = Executors.newSingleThreadExecutor()
+    private val history = JSONArray()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -57,7 +64,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setBackgroundColor(Color.rgb(47, 33, 62))
         }
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f).apply {
-            topMargin = 24; bottomMargin = 16
+            topMargin = 24
+            bottomMargin = 16
         })
         message = EditText(this).apply {
             hint = "MAAYA-kitta pesu..."
@@ -81,10 +89,62 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun send(raw: String) {
         val text = raw.trim()
         if (text.isEmpty()) return
-        val answer = offlineReply(text)
-        chat.text = "You: $text\n\nMAAYA: $answer"
-        if (speechReady) speech.speak(answer, TextToSpeech.QUEUE_FLUSH, null, "maaya")
         message.setText("")
+        val endpoint = BuildConfig.MAAYA_API_URL
+        if (endpoint.startsWith("https://YOUR-WORKER")) {
+            val answer = offlineReply(text)
+            chat.text = "You: $text\n\nMAAYA: $answer\n\n[Backend URL not configured]"
+            speak(answer)
+            return
+        }
+
+        chat.text = "You: $text\n\nMAAYA: Thinking..."
+        executor.execute {
+            var connection: HttpURLConnection? = null
+            try {
+                val payload = JSONObject()
+                    .put("message", text)
+                    .put("history", history)
+                connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 15000
+                    readTimeout = 60000
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                }
+                connection.outputStream.use {
+                    it.write(payload.toString().toByteArray(Charsets.UTF_8))
+                }
+                val code = connection.responseCode
+                val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+                val rawResponse = stream.bufferedReader().use { it.readText() }
+                if (code !in 200..299) throw Exception("Server returned HTTP $code")
+                val reply = JSONObject(rawResponse).optString("reply")
+                if (reply.isBlank()) throw Exception("Empty AI response")
+
+                history.put(JSONObject().put("role", "user").put("text", text))
+                history.put(JSONObject().put("role", "model").put("text", reply))
+                while (history.length() > 12) history.remove(0)
+
+                runOnUiThread {
+                    chat.text = "You: $text\n\nMAAYA: $reply"
+                    speak(reply)
+                }
+            } catch (e: Exception) {
+                val answer = "AI connection issue. Internet or backend setup check pannu. " +
+                    (e.message ?: "")
+                runOnUiThread {
+                    chat.text = "You: $text\n\nMAAYA: $answer"
+                    speak(answer)
+                }
+            } finally {
+                connection?.disconnect()
+            }
+        }
+    }
+
+    private fun speak(text: String) {
+        if (speechReady) speech.speak(text, TextToSpeech.QUEUE_FLUSH, null, "maaya")
     }
 
     private fun offlineReply(raw: String): String {
@@ -93,13 +153,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             listOf("hello", "hi", "vanakkam").any { q.contains(it) } ->
                 "Vanakkam! Eppadi irukka? Innaiku enna plan?"
             q.contains("time") || q.contains("neram") ->
-                "Ippo ${SimpleDateFormat("hh:mm a", Locale.getDefault()).format(Date())}."
+                "Ippo " + SimpleDateFormat("hh:mm a", Locale.getDefault()).format(Date()) + "."
             q.contains("name") || q.contains("peru") ->
-                "En peru MAAYA. Un personal AI assistant-a develop aagittu irukken!"
+                "En peru MAAYA. Un personal AI assistant!"
             q.contains("help") || q.contains("udhavi") ->
                 "Sollu, enna help venum? Text type pannalaam illa Speak button use pannalaam."
-            else ->
-                "Indha starter version offline mode-la irukku. Advanced AI brain, web research, persistent memory, and wake-word feature innum connect pannappadavillai."
+            else -> "Ippo offline mode-la irukken. Online AI connect panna backend URL configure pannanum."
         }
     }
 
@@ -117,8 +176,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ta-IN")
             putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak to MAAYA")
         }
-        try { startActivityForResult(intent, 21) }
-        catch (_: Exception) {
+        try {
+            startActivityForResult(intent, 21)
+        } catch (_: Exception) {
             Toast.makeText(this, "Could not start speech recognition.", Toast.LENGTH_SHORT).show()
         }
     }
@@ -135,7 +195,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     override fun onInit(status: Int) {
         if (status == TextToSpeech.SUCCESS) {
             val result = speech.setLanguage(Locale("ta", "IN"))
-            speechReady = result != TextToSpeech.LANG_MISSING_DATA && result != TextToSpeech.LANG_NOT_SUPPORTED
+            speechReady = result != TextToSpeech.LANG_MISSING_DATA &&
+                result != TextToSpeech.LANG_NOT_SUPPORTED
             if (!speechReady) {
                 speech.setLanguage(Locale.US)
                 speechReady = true
@@ -144,6 +205,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     override fun onDestroy() {
+        executor.shutdownNow()
         if (::speech.isInitialized) {
             speech.stop()
             speech.shutdown()
