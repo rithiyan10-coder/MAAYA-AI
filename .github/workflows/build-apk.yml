@@ -2,7 +2,7 @@ name: Build MAAYA APK
 on:
   workflow_dispatch:
   push:
-    branches: [ "main" ]
+    branches: ["main"]
 permissions:
   contents: read
 jobs:
@@ -17,7 +17,7 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
         with:
-            cmdline-tools-version: 12266719
+          cmdline-tools-version: 12266719
       - name: Install Android packages
         run: |
           yes | sdkmanager --licenses
