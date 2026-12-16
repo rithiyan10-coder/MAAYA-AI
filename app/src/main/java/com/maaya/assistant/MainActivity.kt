@@ -6,7 +6,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
 import android.speech.RecognizerIntent
-import android.speech.TextToSpeech
+import android.speech.tts.TextToSpeech
 import android.graphics.Color
 import android.view.Gravity
 import android.widget.*
@@ -62,7 +62,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         for (i in 0 until history.length()) {
             val entry = history.optJSONObject(i) ?: continue
             val role = if (entry.optString("role") == "user") "You" else "MAAYA"
-            lines.add("$" + "role: " + entry.optString("text"))
+            lines.add(role + ": " + entry.optString("text"))
         }
         return lines.joinToString("\n\n").ifBlank { "Vanakkam! Naan MAAYA. Enna pesalaam? ✨" }
     }
