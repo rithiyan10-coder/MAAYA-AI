@@ -131,7 +131,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         root.addView(Button(this).apply {
             text = "Clear chat memory"
             setOnClickListener {
-                history.clear()
+                while (history.length() > 0) history.remove(0)
                 saveHistory()
                 chat.text = "Vanakkam! Naan MAAYA. Enna pesalaam? ✨"
             }
