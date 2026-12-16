@@ -24,6 +24,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var chat: TextView
     private lateinit var message: EditText
     private var speechReady = false
+    private var webResearchMode = false
     private val executor = Executors.newSingleThreadExecutor()
     private val history = JSONArray()
     private val prefs by lazy { getSharedPreferences("maaya_local_memory", MODE_PRIVATE) }
@@ -114,7 +115,19 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             text = "Send"
             setOnClickListener { send(message.text.toString()) }
         }, LinearLayout.LayoutParams(0, -2, 1f))
+        buttons.addView(Button(this).apply {
+            text = "Web Research"
+            setOnClickListener {
+                webResearchMode = !webResearchMode
+                text = if (webResearchMode) "Research: ON" else "Web Research"
+                Toast.makeText(this@MainActivity, if (webResearchMode) "Live web research enabled for next message" else "Web research off", Toast.LENGTH_SHORT).show()
+            }
+        }, LinearLayout.LayoutParams(0, -2, 1f))
         root.addView(buttons)
+        root.addView(Button(this).apply {
+            text = "Reminders"
+            setOnClickListener { showReminders() }
+        })
         root.addView(Button(this).apply {
             text = "Clear chat memory"
             setOnClickListener {
@@ -151,7 +164,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         executor.execute {
             var connection: HttpURLConnection? = null
             try {
-                val payload = JSONObject().put("message", text).put("history", history)
+                val payload = JSONObject()
+                    .put("message", text)
+                    .put("history", history)
+                    .put("webResearch", webResearchMode)
+                webResearchMode = false
                 connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
                     requestMethod = "POST"
                     connectTimeout = 15000
@@ -182,6 +199,73 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 connection?.disconnect()
             }
         }
+    }
+
+    private fun showReminders() {
+        val items = try { JSONArray(prefs.getString("reminders", "[]") ?: "[]") } catch (_: Exception) { JSONArray() }
+        val labels = ArrayList<String>()
+        for (i in 0 until items.length()) {
+            val item = items.optJSONObject(i) ?: continue
+            labels.add(item.optString("title") + " — " + SimpleDateFormat("dd MMM, hh:mm a", Locale.getDefault()).format(Date(item.optLong("time"))))
+        }
+        val summary = if (labels.isEmpty()) "No reminders yet." else labels.joinToString("\n")
+        android.app.AlertDialog.Builder(this)
+            .setTitle("MAAYA Reminders")
+            .setMessage(summary)
+            .setPositiveButton("Add reminder") { _, _ -> createReminder() }
+            .setNegativeButton("Close", null)
+            .show()
+    }
+
+    private fun createReminder() {
+        val input = EditText(this).apply { hint = "Reminder title" }
+        android.app.AlertDialog.Builder(this)
+            .setTitle("New reminder")
+            .setView(input)
+            .setPositiveButton("Choose date & time") { _, _ ->
+                val title = input.text.toString().trim()
+                if (title.isEmpty()) {
+                    Toast.makeText(this, "Reminder title required", Toast.LENGTH_SHORT).show()
+                    return@setPositiveButton
+                }
+                val now = java.util.Calendar.getInstance()
+                android.app.DatePickerDialog(this, { _, year, month, day ->
+                    android.app.TimePickerDialog(this, { _, hour, minute ->
+                        val calendar = java.util.Calendar.getInstance().apply {
+                            set(year, month, day, hour, minute, 0)
+                            set(java.util.Calendar.MILLISECOND, 0)
+                        }
+                        if (calendar.timeInMillis <= System.currentTimeMillis()) {
+                            Toast.makeText(this, "Choose a future time", Toast.LENGTH_SHORT).show()
+                            return@TimePickerDialog
+                        }
+                        scheduleReminder(title, calendar.timeInMillis)
+                    }, now.get(java.util.Calendar.HOUR_OF_DAY), now.get(java.util.Calendar.MINUTE), false).show()
+                }, now.get(java.util.Calendar.YEAR), now.get(java.util.Calendar.MONTH), now.get(java.util.Calendar.DAY_OF_MONTH)).show()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun scheduleReminder(title: String, time: Long) {
+        if (android.os.Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 31)
+        }
+        val id = (System.currentTimeMillis() % Int.MAX_VALUE).toInt()
+        val intent = Intent(this, ReminderReceiver::class.java)
+            .putExtra("title", title)
+            .putExtra("reminderId", id)
+        val pending = android.app.PendingIntent.getBroadcast(
+            this, id, intent,
+            android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE
+        )
+        val alarm = getSystemService(ALARM_SERVICE) as android.app.AlarmManager
+        alarm.setAndAllowWhileIdle(android.app.AlarmManager.RTC_WAKEUP, time, pending)
+        val items = try { JSONArray(prefs.getString("reminders", "[]") ?: "[]") } catch (_: Exception) { JSONArray() }
+        items.put(JSONObject().put("id", id).put("title", title).put("time", time))
+        prefs.edit().putString("reminders", items.toString()).apply()
+        Toast.makeText(this, "Reminder saved", Toast.LENGTH_LONG).show()
     }
 
     private fun speak(text: String) {
