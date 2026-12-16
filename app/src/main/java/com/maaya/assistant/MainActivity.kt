@@ -1,0 +1,153 @@
+package com.maaya.assistant
+
+import android.Manifest
+import android.app.Activity
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Bundle
+import android.speech.RecognizerIntent
+import android.speech.tts.TextToSpeech
+import android.graphics.Color
+import android.view.Gravity
+import android.widget.*
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+class MainActivity : Activity(), TextToSpeech.OnInitListener {
+    private lateinit var speech: TextToSpeech
+    private lateinit var chat: TextView
+    private lateinit var message: EditText
+    private var speechReady = false
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.statusBarColor = Color.rgb(25, 16, 38)
+        window.navigationBarColor = Color.rgb(25, 16, 38)
+        speech = TextToSpeech(this, this)
+        render()
+    }
+
+    private fun render() {
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(24, 36, 24, 24)
+            setBackgroundColor(Color.rgb(25, 16, 38))
+        }
+        root.addView(TextView(this).apply {
+            text = "MAAYA"
+            textSize = 32f
+            gravity = Gravity.CENTER
+            setTextColor(Color.rgb(225, 190, 255))
+        })
+        root.addView(TextView(this).apply {
+            text = "Your intelligent personal companion"
+            textSize = 14f
+            gravity = Gravity.CENTER
+            setTextColor(Color.LTGRAY)
+        })
+        chat = TextView(this).apply {
+            text = "Vanakkam! Naan MAAYA. Enna pesalaam? ✨"
+            textSize = 18f
+            setTextColor(Color.WHITE)
+            setPadding(16, 20, 16, 20)
+        }
+        val scroll = ScrollView(this).apply {
+            addView(chat)
+            setBackgroundColor(Color.rgb(47, 33, 62))
+        }
+        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f).apply {
+            topMargin = 24; bottomMargin = 16
+        })
+        message = EditText(this).apply {
+            hint = "MAAYA-kitta pesu..."
+            setHintTextColor(Color.LTGRAY)
+            setTextColor(Color.WHITE)
+        }
+        root.addView(message)
+        val buttons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        buttons.addView(Button(this).apply {
+            text = "Speak"
+            setOnClickListener { startListening() }
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        buttons.addView(Button(this).apply {
+            text = "Send"
+            setOnClickListener { send(message.text.toString()) }
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        root.addView(buttons)
+        setContentView(root)
+    }
+
+    private fun send(raw: String) {
+        val text = raw.trim()
+        if (text.isEmpty()) return
+        val answer = offlineReply(text)
+        chat.text = "You: $text\n\nMAAYA: $answer"
+        if (speechReady) speech.speak(answer, TextToSpeech.QUEUE_FLUSH, null, "maaya")
+        message.setText("")
+    }
+
+    private fun offlineReply(raw: String): String {
+        val q = raw.lowercase(Locale.ROOT)
+        return when {
+            listOf("hello", "hi", "vanakkam").any { q.contains(it) } ->
+                "Vanakkam! Eppadi irukka? Innaiku enna plan?"
+            q.contains("time") || q.contains("neram") ->
+                "Ippo ${SimpleDateFormat("hh:mm a", Locale.getDefault()).format(Date())}."
+            q.contains("name") || q.contains("peru") ->
+                "En peru MAAYA. Un personal AI assistant-a develop aagittu irukken!"
+            q.contains("help") || q.contains("udhavi") ->
+                "Sollu, enna help venum? Text type pannalaam illa Speak button use pannalaam."
+            else ->
+                "Indha starter version offline mode-la irukku. Advanced AI brain, web research, persistent memory, and wake-word feature innum connect pannappadavillai."
+        }
+    }
+
+    private fun startListening() {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 20)
+            return
+        }
+        if (!android.speech.SpeechRecognizer.isRecognitionAvailable(this)) {
+            Toast.makeText(this, "Speech recognition unavailable on this device.", Toast.LENGTH_LONG).show()
+            return
+        }
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ta-IN")
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak to MAAYA")
+        }
+        try { startActivityForResult(intent, 21) }
+        catch (_: Exception) {
+            Toast.makeText(this, "Could not start speech recognition.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    @Deprecated("Legacy activity result API for broad Android compatibility")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 21 && resultCode == RESULT_OK) {
+            val spoken = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+            if (!spoken.isNullOrBlank()) send(spoken)
+        }
+    }
+
+    override fun onInit(status: Int) {
+        if (status == TextToSpeech.SUCCESS) {
+            val result = speech.setLanguage(Locale("ta", "IN"))
+            speechReady = result != TextToSpeech.LANG_MISSING_DATA && result != TextToSpeech.LANG_NOT_SUPPORTED
+            if (!speechReady) {
+                speech.setLanguage(Locale.US)
+                speechReady = true
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        if (::speech.isInitialized) {
+            speech.stop()
+            speech.shutdown()
+        }
+        super.onDestroy()
+    }
+}
