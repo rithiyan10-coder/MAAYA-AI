@@ -1,0 +1,6 @@
+name = "maaya-ai-api"
+main = "src/index.js"
+compatibility_date = "2026-12-17"
+
+[ai]
+binding = "AI"
