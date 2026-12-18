@@ -1,32 +1,22 @@
 # MAAYA Cloudflare AI backend
 
-MAAYA uses Cloudflare Workers AI. No Gemini API key is required.
+The deployed Worker is `maaya-ai-api` at:
 
-## Automatic deployment from GitHub
+`https://maaya-ai-api.maaya-ai.workers.dev`
 
-The repository includes `.github/workflows/deploy-cloudflare.yml`. After the two GitHub Actions secrets below are configured, every push that changes `backend/**` (and a manual workflow run) deploys this Worker from the `backend/` directory.
+- Health: `GET /health`
+- Chat: `POST /chat` with JSON `{"message":"...","history":[]}`
+- Workers AI binding: `AI`
+- Model: `@cf/meta/llama-3.1-8b-instruct`
 
-1. Sign in to the Cloudflare account that will own the Worker.
-2. In the Cloudflare dashboard, open **Workers & Pages** and find the account ID in the account details.
-3. Create an API token using the **Edit Cloudflare Workers** permission template. Keep the token private.
-4. In GitHub, open this repository → **Settings → Secrets and variables → Actions → New repository secret**.
-5. Add these two secrets:
-   - `CLOUDFLARE_API_TOKEN` — the Cloudflare API token.
-   - `CLOUDFLARE_ACCOUNT_ID` — the Cloudflare account ID.
-6. Open **Actions → Deploy MAAYA Cloudflare backend → Run workflow**, or push a change under `backend/`.
-7. Wait for the workflow to finish successfully. The Worker URL will be:
-   `https://maaya-ai-api.<your-workers-subdomain>.workers.dev`
+The Worker is deployed and its AI binding is configured. The model was separately verified through the Cloudflare Workers AI API. The Worker itself still needs an end-to-end HTTP chat test from the Android device.
 
-The Worker has the AI binding named `AI` configured in `wrangler.toml`. The chat endpoint is the Worker URL plus `/chat`.
+## GitHub automatic deployment
+The workflow in `.github/workflows/deploy-cloudflare.yml` requires repository Actions secrets:
+- `CLOUDFLARE_API_TOKEN`: token with Workers Scripts write permission.
+- `CLOUDFLARE_ACCOUNT_ID`: Cloudflare account ID.
 
-## Connect the Android app
+Add these under GitHub repository Settings → Secrets and variables → Actions. Never commit tokens or put them in Android app source.
 
-After deployment succeeds, set `MAAYA_API_URL` in `app/build.gradle.kts` to the exact deployed URL ending in `/chat`, then commit the change. Do not put the Cloudflare API token in the Android app or repository.
-
-## Model and limits
-
-The Worker currently calls `@cf/google/gemma-4-26b-a4b-it`. Workers AI usage is subject to the account's current model availability, usage allocation, and Cloudflare pricing. Check the Cloudflare dashboard for the account's actual limits.
-
-## Privacy and security
-
-Chat messages and the recent conversation context sent by the app are processed by Cloudflare Workers AI. Do not send passwords, verification codes, payment details, or other sensitive information. Never commit API tokens, passwords, or private keys.
+## Privacy
+Chat prompts and recent conversation history are sent to Cloudflare Workers AI. Do not send passwords, verification codes, payment details, or highly sensitive information.
