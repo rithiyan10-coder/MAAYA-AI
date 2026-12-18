@@ -21,12 +21,12 @@ create or replace function public.maaya_refresh_memory_search_document()
 returns trigger
 language plpgsql
 set search_path = ''
-as $
+as $maaya$
 begin
   new.search_document := to_tsvector('simple'::regconfig, coalesce(new.content, '') || ' ' || array_to_string(new.tags, ' '));
   return new;
 end;
-$;
+$maaya$;
 revoke all on function public.maaya_refresh_memory_search_document() from public, anon, authenticated;
 
 drop trigger if exists maaya_memories_search_document_trigger on public.maaya_memories;
