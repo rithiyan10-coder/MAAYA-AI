@@ -14,8 +14,25 @@ create table if not exists public.maaya_memories (
   last_used_at timestamptz,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
-  search_document tsvector generated always as (to_tsvector('simple', coalesce(content, '') || ' ' || array_to_string(tags, ' '))) stored
+  search_document tsvector not null default ''::tsvector
 );
+
+create or replace function public.maaya_refresh_memory_search_document()
+returns trigger
+language plpgsql
+set search_path = ''
+as $
+begin
+  new.search_document := to_tsvector('simple'::regconfig, coalesce(new.content, '') || ' ' || array_to_string(new.tags, ' '));
+  return new;
+end;
+$;
+revoke all on function public.maaya_refresh_memory_search_document() from public, anon, authenticated;
+
+drop trigger if exists maaya_memories_search_document_trigger on public.maaya_memories;
+create trigger maaya_memories_search_document_trigger
+before insert or update of content, tags on public.maaya_memories
+for each row execute function public.maaya_refresh_memory_search_document();
 
 create index if not exists maaya_memories_owner_updated_idx on public.maaya_memories(owner_id, updated_at desc);
 create index if not exists maaya_memories_search_idx on public.maaya_memories using gin(search_document);
