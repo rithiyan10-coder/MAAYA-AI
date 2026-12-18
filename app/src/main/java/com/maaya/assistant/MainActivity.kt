@@ -24,7 +24,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var chat: TextView
     private lateinit var message: EditText
     private var speechReady = false
-    private var webResearchMode = false
     private var conversationId: String? = null
     private val executor = Executors.newSingleThreadExecutor()
     private val history = JSONArray()
@@ -117,14 +116,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             text = "Send"
             setOnClickListener { send(message.text.toString()) }
         }, LinearLayout.LayoutParams(0, -2, 1f))
-        buttons.addView(Button(this).apply {
-            text = "Web Research"
-            setOnClickListener {
-                webResearchMode = !webResearchMode
-                text = if (webResearchMode) "Research: ON" else "Web Research"
-                Toast.makeText(this@MainActivity, if (webResearchMode) "Live web research enabled for next message" else "Web research off", Toast.LENGTH_SHORT).show()
-            }
-        }, LinearLayout.LayoutParams(0, -2, 1f))
         root.addView(buttons)
         root.addView(Button(this).apply {
             text = "Reminders"
@@ -185,8 +176,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     .put("message", text)
                     .put("history", history)
                     .put("conversationId", conversationId ?: "")
-                    .put("webResearch", webResearchMode)
-                webResearchMode = false
                 val result = sendAuthenticatedChat(endpoint, payload)
                 val reply = result.optString("reply")
                 val newConversationId = result.optString("conversationId")
