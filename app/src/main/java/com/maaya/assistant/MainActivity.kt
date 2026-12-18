@@ -129,6 +129,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setOnClickListener { showReminders() }
         })
         root.addView(Button(this).apply {
+            text = "Log out"
+            setOnClickListener {
+                android.app.AlertDialog.Builder(this@MainActivity)
+                    .setTitle("Log out of MAAYA?")
+                    .setMessage("Your encrypted sign-in session will be cleared from this phone.")
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Log out") { _, _ ->
+                        SessionStore.clear(this@MainActivity)
+                        startActivity(Intent(this@MainActivity, AuthActivity::class.java))
+                        finish()
+                    }.show()
+            }
+        })
+        root.addView(Button(this).apply {
             text = "Clear chat memory"
             setOnClickListener {
                 while (history.length() > 0) history.remove(0)
