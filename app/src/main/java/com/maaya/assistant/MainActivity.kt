@@ -427,12 +427,32 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     override fun onInit(status: Int) {
         if (status == TextToSpeech.SUCCESS) {
+            speech.setOnUtteranceProgressListener(object : android.speech.tts.UtteranceProgressListener() {
+                override fun onStart(utteranceId: String?) {}
+                override fun onError(utteranceId: String?) {}
+                override fun onDone(utteranceId: String?) {
+                    if (prefs.getBoolean("wake_word_enabled", false)) {
+                        runOnUiThread { startWakeWordService() }
+                    }
+                }
+            })
             val result = speech.setLanguage(Locale("ta", "IN"))
             speechReady = result != TextToSpeech.LANG_MISSING_DATA && result != TextToSpeech.LANG_NOT_SUPPORTED
             if (!speechReady) {
                 speech.setLanguage(Locale.US)
                 speechReady = true
             }
+        }
+    }
+
+    @Deprecated("Legacy permission callback")
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 55 && grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
+            prefs.edit().putBoolean("wake_word_enabled", true).apply()
+            startWakeWordService()
+            Toast.makeText(this, "Hey MAAYA listening enabled", Toast.LENGTH_LONG).show()
+            render()
         }
     }
 
