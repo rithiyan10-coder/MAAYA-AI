@@ -24,7 +24,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var chat: TextView
     private lateinit var message: EditText
     private var speechReady = false
-    private var webResearchMode = false
     private val executor = Executors.newSingleThreadExecutor()
     private val history = JSONArray()
     private val prefs by lazy { getSharedPreferences("maaya_local_memory", MODE_PRIVATE) }
@@ -115,14 +114,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             text = "Send"
             setOnClickListener { send(message.text.toString()) }
         }, LinearLayout.LayoutParams(0, -2, 1f))
-        buttons.addView(Button(this).apply {
-            text = "Web Research"
-            setOnClickListener {
-                webResearchMode = !webResearchMode
-                text = if (webResearchMode) "Research: ON" else "Web Research"
-                Toast.makeText(this@MainActivity, if (webResearchMode) "Live web research enabled for next message" else "Web research off", Toast.LENGTH_SHORT).show()
-            }
-        }, LinearLayout.LayoutParams(0, -2, 1f))
         root.addView(buttons)
         root.addView(Button(this).apply {
             text = "Reminders"
@@ -167,8 +158,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 val payload = JSONObject()
                     .put("message", text)
                     .put("history", history)
-                    .put("webResearch", webResearchMode)
-                webResearchMode = false
                 connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
                     requestMethod = "POST"
                     connectTimeout = 15000
