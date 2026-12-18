@@ -19,6 +19,6 @@ android {
         targetSdk = 35
         versionCode = 2
         versionName = "0.2.0"
-        buildConfigField("String", "MAAYA_API_URL", "\"https://YOUR-WORKER.workers.dev/chat\"")
+        buildConfigField("String", "MAAYA_API_URL", "\"https://maaya-ai-api.maaya-ai.workers.dev/chat\"")
     }
 }
