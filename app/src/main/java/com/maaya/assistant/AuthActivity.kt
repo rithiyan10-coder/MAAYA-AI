@@ -187,7 +187,7 @@ class AuthActivity : Activity() {
     }
 }
 
-private object SessionStore {
+internal object SessionStore {
     private const val PREFS = "maaya_auth_session"
     private const val KEY_ACCESS = "access"
     private const val KEY_REFRESH = "refresh"
