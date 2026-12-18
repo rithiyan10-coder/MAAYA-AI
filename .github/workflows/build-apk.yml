@@ -34,6 +34,17 @@ jobs:
         with:
           gradle-version: "8.9"
 
+      - name: Download Sherpa-ONNX runtime and English wake-word model
+        run: |
+          mkdir -p app/libs app/src/main/assets
+          curl -fL --retry 3 https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/sherpa-onnx-2.0.4.aar -o app/libs/sherpa-onnx-2.0.4.aar
+          curl -fL --retry 3 https://github.com/k2-fsa/sherpa-onnx/releases/download/kws-models/sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01.tar.bz2 -o /tmp/maaya-kws.tar.bz2
+          tar -xjf /tmp/maaya-kws.tar.bz2 -C app/src/main/assets
+          test -s app/src/main/assets/sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01/encoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx
+          test -s app/src/main/assets/sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01/decoder-epoch-12-avg-2-chunk-16-left-64.onnx
+          test -s app/src/main/assets/sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01/joiner-epoch-12-avg-2-chunk-16-left-64.int8.onnx
+          test -s app/libs/sherpa-onnx-2.0.4.aar
+
       - name: Build debug APK
         run: gradle --no-daemon assembleDebug --stacktrace
 
