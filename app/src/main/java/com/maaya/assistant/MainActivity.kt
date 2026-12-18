@@ -3,6 +3,10 @@ package com.maaya.assistant
 import android.Manifest
 import android.app.Activity
 import android.content.Intent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.IntentFilter
+import android.os.Build
 import android.content.pm.PackageManager
 import android.os.Bundle
 import android.speech.RecognizerIntent
@@ -37,6 +41,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         conversationId = prefs.getString("conversation_id", null)
         speech = TextToSpeech(this, this)
         render()
+        handleWakeIntent(intent)
     }
 
     private fun restoreHistory() {
@@ -118,6 +123,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }, LinearLayout.LayoutParams(0, -2, 1f))
         root.addView(buttons)
         root.addView(Button(this).apply {
+            text = if (prefs.getBoolean("wake_word_enabled", false)) "Disable Hey MAAYA" else "Enable Hey MAAYA"
+            setOnClickListener { toggleWakeWord() }
+        })
+        root.addView(Button(this).apply {
             text = "Reminders"
             setOnClickListener { showReminders() }
         })
@@ -155,6 +164,59 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         setContentView(root)
     }
 
+    private fun toggleWakeWord() {
+        if (prefs.getBoolean("wake_word_enabled", false)) {
+            prefs.edit().putBoolean("wake_word_enabled", false).apply()
+            stopService(Intent(this, WakeWordService::class.java))
+            Toast.makeText(this, "Hey MAAYA wake word disabled", Toast.LENGTH_SHORT).show()
+            render()
+            return
+        }
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 55)
+            return
+        }
+        prefs.edit().putBoolean("wake_word_enabled", true).apply()
+        startWakeWordService()
+        Toast.makeText(this, "Hey MAAYA listening enabled", Toast.LENGTH_LONG).show()
+        render()
+    }
+
+    private fun startWakeWordService() {
+        val serviceIntent = Intent(this, WakeWordService::class.java).setAction(WakeWordService.ACTION_START)
+        if (Build.VERSION.SDK_INT >= 26) startForegroundService(serviceIntent) else startService(serviceIntent)
+    }
+
+    private fun handleWakeIntent(source: Intent?) {
+        if (source?.getBooleanExtra("WAKE_DETECTED", false) == true) {
+            source.removeExtra("WAKE_DETECTED")
+            window.decorView.post { startListening() }
+        }
+    }
+
+    private val wakeReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == WakeWordService.ACTION_WAKE_DETECTED) runOnUiThread { startListening() }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        val filter = IntentFilter(WakeWordService.ACTION_WAKE_DETECTED)
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(wakeReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        else registerReceiver(wakeReceiver, filter)
+    }
+
+    override fun onPause() {
+        try { unregisterReceiver(wakeReceiver) } catch (_: Exception) {}
+        super.onPause()
+    }
+
+    override fun onNewIntent(intent: Intent?) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleWakeIntent(intent)
+    }
     private fun send(raw: String) {
         val text = raw.trim()
         if (text.isEmpty()) return
