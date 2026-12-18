@@ -4,3 +4,7 @@ compatibility_date = "2026-12-17"
 
 [ai]
 binding = "AI"
+
+[vars]
+SUPABASE_URL = "https://bhpadcnhafutosaiwyuv.supabase.co"
+SUPABASE_PUBLISHABLE_KEY = "sb_publishable_Nr-Ota_-Ie-jt_7vnP20Qw_cf8s6dlw"
