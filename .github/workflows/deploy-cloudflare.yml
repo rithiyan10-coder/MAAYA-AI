@@ -2,7 +2,7 @@ name: Deploy MAAYA Cloudflare backend
 
 on:
   push:
-    branches: ["main"]
+    branches: ["main", "feature/maaya-long-term-memory"]
     paths:
       - "backend/**"
       - ".github/workflows/deploy-cloudflare.yml"
@@ -16,11 +16,18 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
+      - name: Check Cloudflare credentials
+        env:
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          test -n "$CF_TOKEN" || (echo "Missing CLOUDFLARE_API_TOKEN repository secret" && exit 1)
+          test -n "$CF_ACCOUNT" || (echo "Missing CLOUDFLARE_ACCOUNT_ID repository secret" && exit 1)
+
       - name: Checkout repository
         uses: actions/checkout@v4
 
       - name: Deploy MAAYA Worker
-        if: ${{ secrets.CLOUDFLARE_API_TOKEN != '' && secrets.CLOUDFLARE_ACCOUNT_ID != '' }}
         uses: cloudflare/wrangler-action@v4
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -28,7 +35,3 @@ jobs:
           wranglerVersion: "4.175.0"
           workingDirectory: backend
           command: deploy
-
-      - name: Explain skipped deployment
-        if: ${{ secrets.CLOUDFLARE_API_TOKEN == '' || secrets.CLOUDFLARE_ACCOUNT_ID == '' }}
-        run: echo "Deployment skipped. Add CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID in GitHub repository Actions secrets."
