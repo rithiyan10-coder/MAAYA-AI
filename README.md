@@ -1,31 +1,23 @@
 # MAAYA AI — Android assistant prototype
 
-MAAYA is a native Kotlin Android prototype for a friendly Tamil / Tanglish / English assistant.
+MAAYA is a native Kotlin Android assistant for Tamil / Tanglish / English.
 
-## Implemented in the repository
-- Native Android chat screen
-- Text input and tap-to-speak speech recognition
-- Android text-to-speech output (device voice availability varies)
-- Basic offline replies for a few common commands
-- On-device conversation history using private app preferences
-- Clear chat memory control
-- Optional hosted AI backend integration code using Cloudflare Workers AI
-- GitHub Actions workflow intended to build a debug APK
+## Current verified setup
+- Native Android chat screen, text input, tap-to-speak speech recognition and Android text-to-speech.
+- Local on-device chat history and reminder scheduling.
+- Cloudflare Worker backend deployed as `maaya-ai-api` with a Workers AI binding.
+- Android API endpoint configured to `https://maaya-ai-api.maaya-ai.workers.dev/chat`.
+- GitHub Actions workflow builds a debug APK.
 
-## Not yet completed or verified
-- The Cloudflare Worker has not been deployed. The Android app still contains a placeholder URL until a real Worker URL is configured.
-- The Android APK build has not yet completed successfully, so there is no verified installable APK artifact.
-- Always-on “Maaya” wake word and locked-screen activation are not implemented. The app uses tap-to-speak; continuous microphone listening would require a clearly visible foreground service, explicit permission, and device-specific testing.
-- Web research, reminders, external app actions, and a full personal knowledge/memory system are not implemented.
-- Offline AI is not bundled; offline mode is limited to basic canned responses.
-
-## Privacy notes
-Conversation history is stored locally inside the app's private storage and can be cleared with the in-app button. When the online backend is configured, messages and recent conversation context are sent to the selected AI service for a reply. Do not enter passwords, payment details, or highly sensitive personal information.
-
-## Backend deployment
-See backend/README.md. Deploying the Worker requires signing in to the Cloudflare account that owns it. No account credentials or API tokens should be committed to this repository.
+## Not yet complete
+- Supabase sign-in and cloud-synced conversation / long-term memory are not connected to the Android app. The Supabase project has MAAYA tables, but the app currently stores chat history locally.
+- Always-on wake word, locked-screen activation, foreground microphone service and offline keyword spotting are not implemented. The current voice input is tap-to-speak.
+- Web research is not included in this build.
+- Samsung Galaxy A07 installation and real-device voice / notification testing still need to be completed.
+- This is a debug build, not a signed production release.
 
 ## Build
-Open the repository Actions tab and run Build MAAYA APK, or push a commit to the main branch. Download MAAYA-debug-apk only after a workflow run finishes successfully.
+Open GitHub Actions and run **Build MAAYA APK**. Download the artifact only after the workflow succeeds.
 
-The workflow uses JDK 17, Android SDK Platform 35, and Gradle 8.9.
+## Backend
+The deployed Worker responds to `GET /health` and `POST /chat`. It uses Cloudflare Workers AI model `@cf/meta/llama-3.1-8b-instruct`. Chat messages are sent to Cloudflare for inference. Do not send passwords, verification codes, payment details, or highly sensitive information.
