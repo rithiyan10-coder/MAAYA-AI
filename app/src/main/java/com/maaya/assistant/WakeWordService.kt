@@ -124,6 +124,10 @@ class WakeWordService : Service() {
 
     private fun onWakeDetected() {
         running = false
+        // Release microphone before Android speech recognition takes over.
+        try { recorder?.stop() } catch (_: Exception) {}
+        recorder?.release()
+        recorder = null
         val openApp = Intent(this, MainActivity::class.java)
             .putExtra("WAKE_DETECTED", true)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
