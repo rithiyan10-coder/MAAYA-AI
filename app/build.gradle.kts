@@ -24,3 +24,7 @@ android {
         buildConfigField("String", "SUPABASE_ANON_KEY", "\"sb_publishable_Nr-Ota_-Ie-jt_7vnP20Qw_cf8s6dlw\"")
     }
 }
+
+dependencies {
+    implementation(files("libs/sherpa-onnx-2.0.4.aar"))
+}
