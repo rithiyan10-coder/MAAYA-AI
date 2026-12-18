@@ -25,6 +25,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var message: EditText
     private var speechReady = false
     private var webResearchMode = false
+    private var conversationId: String? = null
     private val executor = Executors.newSingleThreadExecutor()
     private val history = JSONArray()
     private val prefs by lazy { getSharedPreferences("maaya_local_memory", MODE_PRIVATE) }
@@ -34,6 +35,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         window.statusBarColor = Color.rgb(25, 16, 38)
         window.navigationBarColor = Color.rgb(25, 16, 38)
         restoreHistory()
+        conversationId = prefs.getString("conversation_id", null)
         speech = TextToSpeech(this, this)
         render()
     }
@@ -147,6 +149,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setOnClickListener {
                 while (history.length() > 0) history.remove(0)
                 saveHistory()
+                conversationId = null
+                prefs.edit().remove("conversation_id").apply()
                 chat.text = "Vanakkam! Naan MAAYA. Enna pesalaam? ✨"
             }
         })
@@ -176,26 +180,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         chat.text = transcript() + "\n\nYou: $text\n\nMAAYA: Thinking..."
         executor.execute {
-            var connection: HttpURLConnection? = null
             try {
                 val payload = JSONObject()
                     .put("message", text)
                     .put("history", history)
+                    .put("conversationId", conversationId ?: "")
                     .put("webResearch", webResearchMode)
                 webResearchMode = false
-                connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
-                    requestMethod = "POST"
-                    connectTimeout = 15000
-                    readTimeout = 60000
-                    doOutput = true
-                    setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                val result = sendAuthenticatedChat(endpoint, payload)
+                val reply = result.optString("reply")
+                val newConversationId = result.optString("conversationId")
+                if (newConversationId.isNotBlank()) {
+                    conversationId = newConversationId
+                    prefs.edit().putString("conversation_id", newConversationId).apply()
                 }
-                connection.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
-                val code = connection.responseCode
-                val stream = if (code in 200..299) connection.inputStream else connection.errorStream
-                val rawResponse = stream.bufferedReader().use { it.readText() }
-                if (code !in 200..299) throw Exception("Server returned HTTP $code")
-                val reply = JSONObject(rawResponse).optString("reply")
                 if (reply.isBlank()) throw Exception("Empty AI response")
                 addTurn("user", text)
                 addTurn("model", reply)
@@ -203,16 +201,68 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     chat.text = transcript()
                     speak(reply)
                 }
-            } catch (_: Exception) {
-                val answer = "AI connection issue. Internet or backend setup check pannu."
+            } catch (error: Exception) {
+                val answer = error.message ?: "AI connection issue. Internet or backend setup check pannu."
                 runOnUiThread {
                     chat.text = transcript() + "\n\nYou: $text\n\nMAAYA: $answer"
                     speak(answer)
                 }
-            } finally {
-                connection?.disconnect()
             }
         }
+    }
+
+    private fun sendAuthenticatedChat(endpoint: String, payload: JSONObject): JSONObject {
+        var access = SessionStore.accessToken(this)
+            ?: throw Exception("Session missing. Please log in again.")
+        var result = postChat(endpoint, payload, access)
+        if (result.first == 401) {
+            val refresh = SessionStore.refreshToken(this)
+                ?: throw Exception("Session expired. Please log in again.")
+            val connection = (URL(BuildConfig.SUPABASE_URL + "/auth/v1/token?grant_type=refresh_token").openConnection() as HttpURLConnection)
+            val refreshed = try {
+                connection.requestMethod = "POST"
+                connection.connectTimeout = 15000
+                connection.readTimeout = 20000
+                connection.doOutput = true
+                connection.setRequestProperty("Content-Type", "application/json")
+                connection.setRequestProperty("apikey", BuildConfig.SUPABASE_ANON_KEY)
+                connection.outputStream.use {
+                    it.write(JSONObject().put("refresh_token", refresh).toString().toByteArray(Charsets.UTF_8))
+                }
+                val code = connection.responseCode
+                val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+                val raw = stream?.bufferedReader()?.use { it.readText() } ?: "{}"
+                if (code !in 200..299) throw Exception("Session expired. Please log in again.")
+                JSONObject(raw)
+            } finally { connection.disconnect() }
+            access = refreshed.optString("access_token")
+            val nextRefresh = refreshed.optString("refresh_token")
+            if (access.isBlank() || nextRefresh.isBlank()) throw Exception("Session expired. Please log in again.")
+            SessionStore.save(this, access, nextRefresh)
+            result = postChat(endpoint, payload, access)
+        }
+        if (result.first !in 200..299) {
+            val error = result.second.optString("error").ifBlank { "AI server error (${result.first})." }
+            throw Exception(error)
+        }
+        return result.second
+    }
+
+    private fun postChat(endpoint: String, payload: JSONObject, accessToken: String): Pair<Int, JSONObject> {
+        val connection = (URL(endpoint).openConnection() as HttpURLConnection)
+        try {
+            connection.requestMethod = "POST"
+            connection.connectTimeout = 15000
+            connection.readTimeout = 60000
+            connection.doOutput = true
+            connection.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            connection.setRequestProperty("Authorization", "Bearer $accessToken")
+            connection.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
+            val code = connection.responseCode
+            val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+            val raw = stream?.bufferedReader()?.use { it.readText() } ?: "{}"
+            return Pair(code, JSONObject(raw))
+        } finally { connection.disconnect() }
     }
 
     private fun showReminders() {
