@@ -20,5 +20,7 @@ android {
         versionCode = 2
         versionName = "0.2.0"
         buildConfigField("String", "MAAYA_API_URL", "\"https://YOUR-WORKER.workers.dev/chat\"")
+        buildConfigField("String", "SUPABASE_URL", "\"https://bhpadcnhafutosaiwyuv.supabase.co\"")
+        buildConfigField("String", "SUPABASE_ANON_KEY", "\"sb_publishable_Nr-Ota_-Ie-jt_7vnP20Qw_cf8s6dlw\"")
     }
 }
