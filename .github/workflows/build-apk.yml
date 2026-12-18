@@ -2,6 +2,8 @@ name: Build MAAYA APK
 on:
   workflow_dispatch:
   push:
+    branches: ["main", "feature/maaya-long-term-memory"]
+  pull_request:
     branches: ["main"]
 permissions:
   contents: read
