@@ -16,6 +16,7 @@ from kivy.uix.button import Button
 
 from maaya_core.ai_engine import AIEngine, AIEngineError
 from maaya_core.memory import ConversationMemory
+from maaya_core.cloud_memory import SupabaseCloudMemory, CloudSyncError
 from maaya_core.voice import AndroidVoice
 
 
@@ -132,6 +133,7 @@ class MaayaApp(App):
     def build(self):
         Window.clearcolor = BG
         self.memory = ConversationMemory(self.user_data_dir + "/maaya_memory.sqlite3")
+        self.cloud_memory = SupabaseCloudMemory(self.user_data_dir)
         self.ai = AIEngine()
         self.screen = MaayaScreen(self)
         self.voice = AndroidVoice(
@@ -174,8 +176,20 @@ class MaayaApp(App):
 
         def work():
             try:
-                reply = self.ai.ask(prompt, self.memory.recent(12))
+                history = self.memory.recent(12)
+                try:
+                    self.cloud_memory.save_message("user", prompt)
+                    cloud_history = self.cloud_memory.recent_messages(12)
+                    if cloud_history:
+                        history = cloud_history
+                except CloudSyncError as cloud_error:
+                    print("MAAYA cloud memory offline; using local memory:", cloud_error)
+                reply = self.ai.ask(prompt, history)
                 self.memory.add("model", reply)
+                try:
+                    self.cloud_memory.save_message("assistant", reply)
+                except CloudSyncError as cloud_error:
+                    print("MAAYA cloud reply sync failed; local copy retained:", cloud_error)
                 Clock.schedule_once(lambda _dt: self.voice.speak(reply), 0)
             except AIEngineError as exc:
                 Clock.schedule_once(lambda _dt: self.show_error(str(exc)), 0)
