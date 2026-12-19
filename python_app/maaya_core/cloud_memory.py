@@ -35,6 +35,7 @@ class SupabaseCloudMemory:
         self._session = self._read_json(self.session_path)
         self._state = self._read_json(self.state_path)
         self.user_id = (self._session or {}).get("user", {}).get("id")
+        self._validated = False
         self.conversation_id = self._state.get("conversation_id")
 
     @staticmethod
@@ -99,12 +100,15 @@ class SupabaseCloudMemory:
             raise CloudSyncError("Supabase returned an invalid response.") from exc
 
     def ensure_session(self):
+        if self._validated and self.user_id:
+            return self.user_id
         if self._session.get("access_token") and self._session.get("refresh_token"):
             try:
                 # Validate token with a tiny authenticated read before using it.
                 self._raw_request("/auth/v1/user", token=self._session["access_token"])
                 self.user_id = self._session.get("user", {}).get("id")
                 if self.user_id:
+                    self._validated = True
                     return self.user_id
             except CloudSyncError as exc:
                 if "HTTP 401" not in str(exc) and "HTTP 403" not in str(exc):
@@ -117,6 +121,7 @@ class SupabaseCloudMemory:
                 if refreshed and refreshed.get("access_token"):
                     self._session = refreshed
                     self._save_session()
+                    self._validated = True
                     return self.user_id
 
         # Anonymous Auth creates a real authenticated user; RLS still scopes rows
@@ -128,6 +133,7 @@ class SupabaseCloudMemory:
             raise CloudSyncError("Supabase did not create an anonymous session.")
         self._session = session
         self._save_session()
+        self._validated = True
         if not self.user_id:
             raise CloudSyncError("Supabase session has no user ID.")
         return self.user_id
