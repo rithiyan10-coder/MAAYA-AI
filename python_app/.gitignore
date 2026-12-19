@@ -1,0 +1,13 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.buildozer/
+bin/
+*.apk
+*.aab
+*.sqlite3
+*.db
+.env
+*.keystore
+*.jks
