@@ -1,1 +1,2 @@
 Kivy==2.3.1
+# PyJNIus is bundled/provided by python-for-android on Android builds.
