@@ -6,12 +6,12 @@ package.domain = com.maaya
 source.dir = .
 source.include_exts = py,png,jpg,jpeg,kv,atlas,ttf,json,txt
 version = 0.1.0
-requirements = python3,kivy
+requirements = python3,kivy,pyjnius
 orientation = portrait
 fullscreen = 0
 
 # Android permissions required for the app's network-based AI chat.
-# RECORD_AUDIO is reserved for the upcoming native voice integration.
+# Android speech recognition and TTS use the platform voice services.
 android.permissions = INTERNET,RECORD_AUDIO
 android.api = 34
 android.minapi = 23
