@@ -21,7 +21,8 @@ class AndroidVoice:
     def _init_android(self):
         try:
             from jnius import autoclass, PythonJavaClass, java_method
-            from android import mActivity
+            PythonActivity = autoclass("org.kivy.android.PythonActivity")
+            mActivity = PythonActivity.mActivity
 
             SpeechRecognizer = autoclass("android.speech.SpeechRecognizer")
             RecognizerIntent = autoclass("android.speech.RecognizerIntent")
@@ -36,7 +37,7 @@ class AndroidVoice:
                 __javainterfaces__ = ["android/speech/RecognitionListener"]
                 __javacontext__ = "app"
 
-                @java_method("()V")
+                @java_method("(Landroid/os/Bundle;)V")
                 def onReadyForSpeech(self, params):
                     owner.on_state("LISTENING")
 
@@ -63,7 +64,7 @@ class AndroidVoice:
                 @java_method("(Landroid/os/Bundle;)V")
                 def onResults(self, results):
                     values = results.getStringArrayList(
-                        SpeechRecognizer.RESULTS_RECOGNITION
+                        RecognizerIntent.EXTRA_RESULTS
                     )
                     if values and values.size() > 0:
                         owner.on_text(str(values.get(0)))
