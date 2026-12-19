@@ -9,7 +9,7 @@ from math import sin, pi
 from kivy.app import App
 from kivy.clock import Clock
 from kivy.core.window import Window
-from kivy.graphics import Color, Ellipse, Line
+from kivy.graphics import Color, Ellipse, Line, Rectangle
 from kivy.metrics import dp
 from kivy.properties import NumericProperty, BooleanProperty
 from kivy.uix.floatlayout import FloatLayout
@@ -93,7 +93,7 @@ class MaayaScreen(FloatLayout):
         super().__init__(**kwargs)
         with self.canvas.before:
             Color(*BG)
-            self.background = Ellipse(pos=self.pos, size=self.size)
+            self.background = Rectangle(pos=self.pos, size=self.size)
         self.bind(pos=self.update_background, size=self.update_background)
 
         self.brand = Label(
@@ -124,8 +124,8 @@ class MaayaScreen(FloatLayout):
         self.add_widget(self.status)
 
         self.mic = Button(
-            text="●",
-            font_size=dp(24),
+            text="MIC",
+            font_size=dp(15),
             color=(1, 1, 1, 1),
             background_normal="",
             background_down="",
