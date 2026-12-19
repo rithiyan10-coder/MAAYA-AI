@@ -1,108 +1,154 @@
-"""MAAYA MARK.2 — Python/Kivy Android application foundation.
+"""MAAYA MARK.2 — Phase 2 minimal holographic orb UI.
 
-Run on desktop: python main.py
-Android packaging: buildozer android debug
+The microphone control is a visual prototype only. Real speech capture and
+assistant interaction are implemented in later integration phases.
 """
 from __future__ import annotations
 
-import json
-import os
-import sqlite3
-import threading
-from datetime import datetime
-from urllib.request import Request, urlopen
-from urllib.error import URLError, HTTPError
-
+from math import sin, pi
 from kivy.app import App
 from kivy.clock import Clock
-from kivy.animation import Animation
 from kivy.core.window import Window
-from kivy.graphics import Color, Ellipse, Line, RoundedRectangle
+from kivy.graphics import Color, Ellipse, Line
 from kivy.metrics import dp
-from kivy.uix.boxlayout import BoxLayout
-from kivy.uix.button import Button
+from kivy.properties import NumericProperty, BooleanProperty
+from kivy.uix.floatlayout import FloatLayout
 from kivy.uix.label import Label
-from kivy.uix.textinput import TextInput
-from kivy.uix.widget import Widget
-
-API_URL = os.environ.get(
-    "MAAYA_API_URL",
-    "https://maaya-ai-api.maaya-ai.workers.dev/chat",
-)
-DB_PATH = os.path.join(os.path.dirname(__file__), "maaya_memory.sqlite3")
-
-BG = (1.0, 0.91, 0.95, 1)
-INK = (0.36, 0.16, 0.27, 1)
-PINK = (0.96, 0.38, 0.65, 1)
+from kivy.uix.button import Button
 
 
-class Memory:
-    """Small local conversation store. Never stores API credentials."""
-
-    def __init__(self, path: str = DB_PATH):
-        self.path = path
-        with sqlite3.connect(self.path) as db:
-            db.execute(
-                """CREATE TABLE IF NOT EXISTS messages (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    role TEXT NOT NULL,
-                    content TEXT NOT NULL,
-                    created_at TEXT NOT NULL
-                )"""
-            )
-
-    def add(self, role: str, content: str) -> None:
-        with sqlite3.connect(self.path) as db:
-            db.execute(
-                "INSERT INTO messages(role, content, created_at) VALUES(?,?,?)",
-                (role, content, datetime.utcnow().isoformat()),
-            )
-
-    def recent(self, limit: int = 12) -> list[dict]:
-        with sqlite3.connect(self.path) as db:
-            rows = db.execute(
-                "SELECT role, content FROM messages ORDER BY id DESC LIMIT ?",
-                (limit,),
-            ).fetchall()
-        rows.reverse()
-        # Keep the backend's existing role/text message contract.
-        return [{"role": role, "text": content} for role, content in rows]
+BG = (1.0, 0.955, 0.972, 1.0)
+INK = (0.39, 0.23, 0.30, 1.0)
+PINK = (0.91, 0.40, 0.62, 1.0)
 
 
-class Orb(Widget):
-    """Single animated pink orb; no dashboard cards or navigation."""
+class HolographicOrb(FloatLayout):
+    phase = NumericProperty(0.0)
+    listening = BooleanProperty(False)
 
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
-        self.phase = 0
         with self.canvas:
-            self.halo_color = Color(1, 0.45, 0.70, 0.16)
+            self.halo_color = Color(1.0, 0.42, 0.66, 0.13)
             self.halo = Ellipse()
-            self.ring_color = Color(1, 1, 1, 0.72)
-            self.ring = Line(ellipse=(0, 0, 1, 1), width=1.2)
-            self.orb_color = Color(0.92, 0.36, 0.65, 1)
+            self.outer_color = Color(0.91, 0.39, 0.62, 0.42)
+            self.outer_ring = Line(circle=(0, 0, 1), width=dp(1.0))
+            self.orbit_color = Color(0.97, 0.55, 0.71, 0.58)
+            self.orbit_a = Line(ellipse=(0, 0, 1, 1, 12, 166), width=dp(1.15))
+            self.orbit_b = Line(ellipse=(0, 0, 1, 1, 194, 348), width=dp(1.0))
+            self.body_color = Color(1.0, 0.72, 0.82, 0.94)
             self.body = Ellipse()
-            self.highlight_color = Color(1, 0.92, 0.97, 0.75)
-            self.highlight = Ellipse()
+            self.inner_color = Color(1.0, 0.86, 0.91, 0.98)
+            self.inner = Ellipse()
+            self.core_color = Color(1.0, 0.97, 0.985, 1.0)
+            self.core = Ellipse()
+            self.glint_color = Color(1, 1, 1, 0.78)
+            self.glint = Ellipse()
         self.bind(pos=self.redraw, size=self.redraw)
-        Clock.schedule_interval(self.pulse, 1 / 30)
+        self.bind(phase=self.redraw, listening=self.update_state)
+        Clock.schedule_interval(self.tick, 1 / 30)
+
+    def tick(self, dt):
+        self.phase = (self.phase + dt * 0.85) % (2 * pi)
+
+    def update_state(self, *_):
+        if self.listening:
+            self.halo_color.rgba = (1.0, 0.30, 0.58, 0.23)
+            self.orbit_color.rgba = (1.0, 0.36, 0.63, 0.78)
+        else:
+            self.halo_color.rgba = (1.0, 0.42, 0.66, 0.13)
+            self.orbit_color.rgba = (0.97, 0.55, 0.71, 0.58)
 
     def redraw(self, *_):
-        diameter = min(self.width * 0.62, self.height * 0.68, dp(270))
-        x = self.center_x - diameter / 2
-        y = self.center_y - diameter / 2
-        self.halo.pos = (x - dp(24), y - dp(24))
-        self.halo.size = (diameter + dp(48), diameter + dp(48))
-        self.ring.ellipse = (x - dp(13), y - dp(13), diameter + dp(26), diameter + dp(26))
-        self.body.pos = (x, y)
-        self.body.size = (diameter, diameter)
-        self.highlight.pos = (x + diameter * .19, y + diameter * .64)
-        self.highlight.size = (diameter * .19, diameter * .09)
+        if self.width <= 0 or self.height <= 0:
+            return
+        cx, cy = self.center
+        radius = min(self.width, self.height) * 0.255
+        pulse = 1.0 + 0.018 * sin(self.phase * 2.0)
+        r = radius * pulse
 
-    def pulse(self, _dt):
-        self.phase += 0.055
-        alpha = 0.12 + (0.08 * (1 + __import__("math").sin(self.phase)))
-        self.halo_color.a = alpha
+        self.halo.pos = (cx - r * 1.48, cy - r * 1.48)
+        self.halo.size = (r * 2.96, r * 2.96)
+        self.outer_ring.circle = (cx, cy, r * 1.42)
+        self.orbit_a.ellipse = (
+            cx - r * 1.48, cy - r * 0.58, r * 2.96, r * 1.16,
+            10 + 5 * sin(self.phase), 166 + 5 * sin(self.phase)
+        )
+        self.orbit_b.ellipse = (
+            cx - r * 1.40, cy - r * 0.54, r * 2.80, r * 1.08,
+            194 + 4 * sin(self.phase), 348 + 4 * sin(self.phase)
+        )
+        self.body.pos = (cx - r, cy - r)
+        self.body.size = (r * 2, r * 2)
+        self.inner.pos = (cx - r * 0.79, cy - r * 0.79)
+        self.inner.size = (r * 1.58, r * 1.58)
+        self.core.pos = (cx - r * 0.57, cy - r * 0.57)
+        self.core.size = (r * 1.14, r * 1.14)
+        self.glint.pos = (cx - r * 0.34, cy + r * 0.28)
+        self.glint.size = (r * 0.34, r * 0.15)
+
+
+class MaayaScreen(FloatLayout):
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+        with self.canvas.before:
+            Color(*BG)
+            self.background = Ellipse(pos=self.pos, size=self.size)
+        self.bind(pos=self.update_background, size=self.update_background)
+
+        self.brand = Label(
+            text="[b]MAAYA[/b] [color=#D96C91]MARK.2[/color]",
+            markup=True,
+            color=INK,
+            font_size=dp(21),
+            size_hint=(1, None),
+            height=dp(48),
+            pos_hint={"center_x": 0.5, "top": 0.965},
+        )
+        self.add_widget(self.brand)
+
+        self.orb = HolographicOrb(
+            size_hint=(0.94, 0.62),
+            pos_hint={"center_x": 0.5, "center_y": 0.535},
+        )
+        self.add_widget(self.orb)
+
+        self.status = Label(
+            text="TAP TO SPEAK",
+            color=(0.67, 0.40, 0.51, 1),
+            font_size=dp(11),
+            size_hint=(1, None),
+            height=dp(28),
+            pos_hint={"center_x": 0.5, "center_y": 0.205},
+        )
+        self.add_widget(self.status)
+
+        self.mic = Button(
+            text="●",
+            font_size=dp(24),
+            color=(1, 1, 1, 1),
+            background_normal="",
+            background_down="",
+            background_color=PINK,
+            size_hint=(None, None),
+            size=(dp(66), dp(66)),
+            pos_hint={"center_x": 0.5, "center_y": 0.095},
+        )
+        self.mic.bind(on_release=self.toggle_mic)
+        self.add_widget(self.mic)
+
+    def update_background(self, *_):
+        self.background.pos = self.pos
+        self.background.size = self.size
+
+    def toggle_mic(self, *_):
+        self.orb.listening = not self.orb.listening
+        if self.orb.listening:
+            self.status.text = "LISTENING"
+            self.mic.background_color = (0.78, 0.29, 0.49, 1)
+        else:
+            self.status.text = "TAP TO SPEAK"
+            self.mic.background_color = PINK
 
 
 class MaayaApp(App):
@@ -110,138 +156,7 @@ class MaayaApp(App):
 
     def build(self):
         Window.clearcolor = BG
-        self.memory = Memory()
-        self.busy = False
-
-        root = BoxLayout(
-            orientation="vertical",
-            padding=(dp(24), dp(20)),
-            spacing=dp(12),
-        )
-
-        brand = Label(
-            text="[b]MAAYA[/b]\n[size=14]MARK.2[/size]",
-            markup=True,
-            color=INK,
-            font_size=dp(30),
-            size_hint_y=.17,
-            halign="center",
-            valign="middle",
-        )
-        brand.bind(size=lambda w, s: setattr(w, "text_size", s))
-        root.add_widget(brand)
-
-        self.orb = Orb(size_hint_y=.52)
-        root.add_widget(self.orb)
-
-        self.status = Label(
-            text="Ready to talk",
-            color=INK,
-            font_size=dp(15),
-            size_hint_y=.07,
-        )
-        root.add_widget(self.status)
-
-        self.reply = Label(
-            text="Vanakkam! I'm MAAYA.",
-            color=INK,
-            font_size=dp(15),
-            size_hint_y=.12,
-            halign="center",
-            valign="middle",
-        )
-        self.reply.bind(size=lambda w, s: setattr(w, "text_size", (s[0], None)))
-        root.add_widget(self.reply)
-
-        self.entry = TextInput(
-            hint_text="Message MAAYA…",
-            multiline=False,
-            size_hint_y=None,
-            height=dp(50),
-            padding=(dp(14), dp(14)),
-            background_normal="",
-            background_active="",
-            background_color=(1, 1, 1, .92),
-            foreground_color=INK,
-            cursor_color=PINK,
-        )
-        self.entry.bind(on_text_validate=lambda *_: self.send_message())
-        root.add_widget(self.entry)
-
-        send = Button(
-            text="SEND",
-            size_hint=(None, None),
-            size=(dp(112), dp(46)),
-            pos_hint={"center_x": .5},
-            background_normal="",
-            background_color=PINK,
-            color=(1, 1, 1, 1),
-        )
-        send.bind(on_release=lambda *_: self.send_message())
-        root.add_widget(send)
-
-        # Voice capture is deliberately not faked. Android SpeechRecognizer
-        # integration is a separate native bridge task; the UI reports this.
-        self.voice_button = Button(
-            text="MIC — voice setup pending",
-            size_hint_y=None,
-            height=dp(42),
-            background_normal="",
-            background_color=(0.86, 0.57, 0.70, 1),
-            color=(1, 1, 1, 1),
-        )
-        self.voice_button.bind(on_release=lambda *_: self.set_status(
-            "Voice input needs Android SpeechRecognizer integration."
-        ))
-        root.add_widget(self.voice_button)
-
-        return root
-
-    def set_status(self, message: str):
-        self.status.text = message
-
-    def send_message(self):
-        message = self.entry.text.strip()
-        if not message or self.busy:
-            return
-        self.entry.text = ""
-        self.memory.add("user", message)
-        self.reply.text = message
-        self.set_status("MAAYA is thinking…")
-        self.busy = True
-        threading.Thread(
-            target=self.call_ai,
-            args=(message,),
-            daemon=True,
-        ).start()
-
-    def call_ai(self, message: str):
-        try:
-            payload = json.dumps({
-                "message": message,
-                "history": self.memory.recent(),
-            }).encode("utf-8")
-            request = Request(
-                API_URL,
-                data=payload,
-                headers={"Content-Type": "application/json; charset=utf-8"},
-                method="POST",
-            )
-            with urlopen(request, timeout=45) as response:
-                data = json.loads(response.read().decode("utf-8"))
-            answer = str(data.get("reply", "")).strip()
-            if not answer:
-                raise ValueError("Backend returned an empty reply")
-            self.memory.add("model", answer)
-            Clock.schedule_once(lambda _dt: self.show_reply(answer), 0)
-        except (HTTPError, URLError, TimeoutError, ValueError, OSError) as exc:
-            message = f"AI connection error: {exc}"
-            Clock.schedule_once(lambda _dt: self.show_reply(message, error=True), 0)
-
-    def show_reply(self, message: str, error: bool = False):
-        self.reply.text = message
-        self.set_status("Connection issue" if error else "Ready to talk")
-        self.busy = False
+        return MaayaScreen()
 
 
 if __name__ == "__main__":
