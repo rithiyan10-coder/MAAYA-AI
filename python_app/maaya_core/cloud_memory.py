@@ -140,10 +140,22 @@ class SupabaseCloudMemory:
 
     def _rest(self, table, method="GET", body=None, query=None, prefer=None):
         self.ensure_session()
-        return self._raw_request(
-            "/rest/v1/" + table, method=method, body=body,
-            token=self._session["access_token"], query=query, prefer=prefer,
-        )
+        try:
+            return self._raw_request(
+                "/rest/v1/" + table, method=method, body=body,
+                token=self._session["access_token"], query=query, prefer=prefer,
+            )
+        except CloudSyncError as exc:
+            if "HTTP 401" not in str(exc):
+                raise
+            # Access token expired during a long-running app session. Revalidate,
+            # refresh the session if needed, then retry this one request once.
+            self._validated = False
+            self.ensure_session()
+            return self._raw_request(
+                "/rest/v1/" + table, method=method, body=body,
+                token=self._session["access_token"], query=query, prefer=prefer,
+            )
 
     def ensure_conversation(self):
         self.ensure_session()
