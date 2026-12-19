@@ -36,7 +36,7 @@ This cannot honestly be marked complete or device-tested without the model asset
 ## Phase 8 — Automated tests
 
 GitHub Actions workflow: .github/workflows/maaya-python-ci.yml.
-It runs Python compilation and unit tests on pushes and pull requests to this branch. Tests use mocked network responses; they do not send real user data to Supabase or Cloudflare.
+It runs Python compilation and unit tests on pushes and pull requests to this branch. Tests use mocked network responses, including Supabase access-token refresh; they do not send real user data to Supabase or Cloudflare.
 
 Run locally:
 
